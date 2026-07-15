@@ -1,0 +1,1416 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<base target="_top">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>Módulo de Inspecciones de Seguridad · BRC</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Oswald:wght@400;500;600;700&family=IBM+Plex+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+
+<style>
+  :root{
+    --bg-0:#0b0d10;
+    --bg-1:#14171c;
+    --bg-2:#1c2027;
+    --line:#2a2f38;
+    --text-hi:#eef1f5;
+    --text-mid:#98a1ad;
+    --text-low:#5c6470;
+    --yellow:#f4c430;
+    --yellow-dim:#7a6420;
+    --green:#2fbf87;
+    --green-dim:#163b2c;
+    --red:#e5484d;
+    --red-dim:#3a1c1e;
+    --blue:#4c9eeb;
+    --blue-dim:#132a3d;
+    --radius:14px;
+    --ease:cubic-bezier(.22,1,.36,1);
+  }
+  *{box-sizing:border-box;}
+  html,body{
+    margin:0;
+    background:var(--bg-0);
+    color:var(--text-hi);
+    font-family:'IBM Plex Mono',monospace;
+    -webkit-tap-highlight-color:transparent;
+    overscroll-behavior-y:contain;
+  }
+  body{
+    padding:0 0 60px;
+    min-height:100vh;
+    background-image:
+      radial-gradient(circle at 100% 0%, rgba(244,196,48,.05), transparent 45%),
+      radial-gradient(circle at 0% 100%, rgba(47,191,135,.04), transparent 40%);
+  }
+  h1,h2,h3,.disp{ font-family:'Oswald',sans-serif; letter-spacing:.02em; }
+
+  /* ---------- Header ---------- */
+  .topbar{
+    position:sticky; top:0; z-index:40;
+    background:linear-gradient(180deg, var(--bg-1) 0%, rgba(20,23,28,.92) 85%, transparent 100%);
+    padding:18px 18px 10px;
+    backdrop-filter: blur(6px);
+  }
+  .hazard-rail{
+    height:4px; width:100%;
+    border-radius:4px;
+    margin-bottom:14px;
+    background:repeating-linear-gradient(135deg, var(--yellow) 0 10px, #1a1a1a 10px 20px);
+    background-size:200% 100%;
+    opacity:.5;
+    animation:hazardShift 6s linear infinite;
+  }
+  @keyframes hazardShift{ from{background-position:0 0;} to{background-position:-200px 0;} }
+
+  .brand-row{ display:flex; align-items:baseline; justify-content:space-between; }
+  .brand-row h1{
+    font-size:1.28rem; font-weight:600; margin:0; color:var(--text-hi);
+    text-transform:uppercase;
+  }
+  .brand-tag{
+    font-size:.62rem; letter-spacing:.22em; color:var(--yellow); opacity:.7;
+    font-family:'IBM Plex Mono',monospace; font-weight:600;
+  }
+  .subtitle{ font-size:.78rem; color:var(--text-mid); margin-top:2px; }
+
+  /* progress dots = componentes evaluados */
+  .progress-track{
+    display:flex; gap:5px; margin-top:14px;
+  }
+  .progress-seg{
+    flex:1; height:5px; border-radius:3px; background:var(--bg-2);
+    overflow:hidden; position:relative;
+  }
+  .progress-seg::after{
+    content:''; position:absolute; inset:0; left:100%;
+    background:var(--yellow);
+    transition:left .5s var(--ease);
+  }
+  .progress-seg.filled::after{ left:0; }
+  .progress-seg.warn::after{ background:var(--red); }
+
+  /* ---------- Tabs ---------- */
+  .tabs{
+    display:grid; grid-template-columns:1fr 1fr; gap:8px; margin-top:16px;
+    background:var(--bg-2); padding:5px; border-radius:12px;
+    position:relative; border:1px solid var(--line);
+  }
+  .tab-btn{
+    border:none; background:transparent; color:var(--text-mid);
+    padding:11px 6px; border-radius:9px; font-family:'Oswald',sans-serif;
+    font-size:.86rem; font-weight:500; letter-spacing:.03em; text-transform:uppercase;
+    position:relative; z-index:2; transition:color .3s var(--ease);
+  }
+  .tab-btn.active{ color:var(--bg-0); }
+  .tab-slider{
+    position:absolute; top:5px; left:5px;
+    width:calc(50% - 9px); height:calc(50% - 9px);
+    background:var(--yellow);
+    border-radius:9px;
+    transition:transform .35s var(--ease), background .35s var(--ease);
+    z-index:1;
+    box-shadow:0 4px 14px rgba(244,196,48,.25);
+  }
+  .tabs[data-active="log"] .tab-slider{ transform:translate(calc(100% + 8px), 0); background:var(--green); }
+  .tabs[data-active="log"] #logTabBtn{ color:var(--bg-0); }
+  .tabs[data-active="equipos"] .tab-slider{ transform:translate(0, calc(100% + 8px)); background:var(--blue); }
+  .tabs[data-active="equipos"] #equiposTabBtn{ color:var(--bg-0); }
+  .tabs[data-active="baterias"] .tab-slider{ transform:translate(calc(100% + 8px), calc(100% + 8px)); background:var(--red); }
+  .tabs[data-active="baterias"] #bateriasTabBtn{ color:var(--bg-0); }
+  .section-title.equipos{ color:var(--blue); }
+  .btn-equipos{ background:var(--blue); color:var(--bg-0); box-shadow:0 6px 18px rgba(76,158,235,.25); }
+  .section-title.baterias{ color:var(--red); }
+  .btn-baterias{ background:var(--red); color:var(--text-hi); box-shadow:0 6px 18px rgba(229,72,77,.25); }
+  .empty-state{
+    border:1.5px dashed var(--line); border-radius:12px; padding:24px 16px;
+    text-align:center; color:var(--text-mid); font-size:.82rem; line-height:1.5;
+    background:var(--bg-2); margin-bottom:12px;
+  }
+
+  /* ---------- Layout ---------- */
+  .wrap{ max-width:560px; margin:0 auto; padding:0 16px; }
+  .panel{ display:none; animation:fadeUp .4s var(--ease); }
+  .panel.show{ display:block; }
+  @keyframes fadeUp{ from{opacity:0; transform:translateY(10px);} to{opacity:1; transform:translateY(0);} }
+
+  .card{
+    background:var(--bg-1);
+    border:1px solid var(--line);
+    border-radius:var(--radius);
+    padding:18px 16px;
+    margin-top:16px;
+  }
+
+  .section-title{
+    font-size:.68rem; text-transform:uppercase; letter-spacing:.18em;
+    color:var(--yellow); font-weight:600; margin:26px 0 12px; font-family:'IBM Plex Mono',monospace;
+    display:flex; align-items:center; gap:10px;
+  }
+  .section-title::after{ content:''; flex:1; height:1px; background:var(--line); }
+  .section-title.first{ margin-top:0; }
+  .section-title.log{ color:var(--green); }
+
+  label.field-label{
+    display:block; font-size:.78rem; color:var(--text-mid); margin-bottom:7px;
+  }
+  .field{ margin-bottom:16px; }
+
+  input[type="text"], select, textarea{
+    width:100%; background:var(--bg-2); border:1.5px solid var(--line);
+    color:var(--text-hi); padding:13px 14px; border-radius:10px;
+    font-family:'IBM Plex Mono',monospace; font-size:.95rem;
+    transition:border-color .2s, box-shadow .2s;
+    appearance:none; -webkit-appearance:none;
+  }
+  select{
+    background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%2398a1ad' stroke-width='2'%3E%3Cpath d='M6 9l6 6 6-6'/%3E%3C/svg%3E");
+    background-repeat:no-repeat; background-position:right 12px center; background-size:18px;
+    padding-right:38px;
+  }
+  input:focus, select:focus, textarea:focus{
+    outline:none; border-color:var(--yellow);
+    box-shadow:0 0 0 3px rgba(244,196,48,.15);
+  }
+  textarea{ resize:vertical; min-height:70px; }
+
+  /* ---------- Inspection item ---------- */
+  .item{
+    border:1px solid var(--line); border-radius:12px;
+    padding:14px; margin-bottom:12px;
+    background:var(--bg-2);
+    border-left:3px solid var(--line);
+    transition:border-left-color .3s var(--ease), background .3s;
+  }
+  .item.st-ok{ border-left-color:var(--green); }
+  .item.st-fail{ border-left-color:var(--red); background:linear-gradient(90deg, var(--red-dim), var(--bg-2) 35%); }
+  .item.critical .item-head span.name{ color:var(--red); }
+  .item-head{ display:flex; justify-content:space-between; gap:10px; align-items:flex-start; }
+  .item-head .name{ font-family:'Oswald',sans-serif; font-weight:500; font-size:.98rem; }
+  .item-head .desc{ font-size:.74rem; color:var(--text-low); margin-top:3px; line-height:1.4; }
+  .dot{
+    width:9px; height:9px; border-radius:50%; margin-top:5px; flex-shrink:0;
+    background:var(--text-low); transition:background .3s, box-shadow .3s;
+  }
+  .item.st-ok .dot{ background:var(--green); box-shadow:0 0 8px rgba(47,191,135,.6); }
+  .item.st-fail .dot{ background:var(--red); box-shadow:0 0 8px rgba(229,72,77,.6); animation:pulse 1.4s ease-in-out infinite; }
+  @keyframes pulse{ 0%,100%{opacity:1;} 50%{opacity:.4;} }
+
+  .item select{ margin-top:12px; }
+
+  .motivo-box{
+    display:grid; grid-template-rows:0fr; opacity:0;
+    transition:grid-template-rows .35s var(--ease), opacity .3s var(--ease);
+    margin-top:0;
+  }
+  .motivo-box.open{ grid-template-rows:1fr; opacity:1; margin-top:10px; }
+  .motivo-box > div{ overflow:hidden; }
+  .motivo-box textarea{ border-color:var(--red); background:#20161a; }
+
+  /* radio cards (logistica) */
+  .radio-card{
+    display:flex; align-items:center; gap:12px;
+    padding:14px; border-radius:10px; border:1.5px solid var(--line);
+    background:var(--bg-2); margin-bottom:8px; cursor:pointer;
+    transition:border-color .2s, background .2s;
+  }
+  .radio-card input{ width:20px; height:20px; accent-color:var(--green); flex-shrink:0; }
+  .radio-card.checked{ border-color:var(--green); background:var(--green-dim); }
+  .radio-card.checked.is-fail{ border-color:var(--red); background:var(--red-dim); }
+  .radio-card .rc-label{ font-size:.88rem; font-weight:500; }
+
+  /* ---------- Photo evidence ---------- */
+  .photo-card{
+    position:relative; border:1.5px dashed var(--line); border-radius:12px;
+    background:var(--bg-2); min-height:150px; display:flex; align-items:center;
+    justify-content:center; cursor:pointer; overflow:hidden;
+    transition:border-color .25s var(--ease), background .25s var(--ease), transform .15s var(--ease);
+  }
+  .photo-card:active{ transform:scale(.985); }
+  .photo-card.has-photo{ border-style:solid; border-color:var(--yellow); }
+  .photo-placeholder{
+    display:flex; flex-direction:column; align-items:center; gap:8px;
+    color:var(--text-mid); padding:22px 12px; text-align:center;
+    animation:fadeUp .4s var(--ease);
+  }
+  .photo-placeholder svg{ width:30px; height:30px; stroke:var(--yellow); opacity:.85; }
+  .photo-placeholder span{ font-size:.78rem; letter-spacing:.02em; }
+  .photo-thumb{
+    width:100%; height:210px; object-fit:cover; display:block;
+    animation:fadeUp .35s var(--ease);
+  }
+  .photo-remove{
+    position:absolute; top:8px; right:8px; width:30px; height:30px; border-radius:50%;
+    background:rgba(11,13,16,.75); border:1px solid var(--line); color:var(--text-hi);
+    font-size:.9rem; line-height:1; display:flex; align-items:center; justify-content:center;
+    transition:background .2s, transform .15s;
+  }
+  .photo-remove:active{ transform:scale(.9); }
+  .photo-tag{
+    position:absolute; bottom:8px; left:8px; background:rgba(11,13,16,.7);
+    color:var(--yellow); font-size:.68rem; letter-spacing:.08em; text-transform:uppercase;
+    padding:4px 9px; border-radius:6px; font-weight:600;
+  }
+
+  /* buttons */
+  .btn{
+    width:100%; border:none; padding:16px; border-radius:12px;
+    font-family:'Oswald',sans-serif; font-size:.95rem; font-weight:600;
+    letter-spacing:.04em; text-transform:uppercase; color:var(--bg-0);
+    margin-top:22px; position:relative; overflow:hidden;
+    transition:transform .15s var(--ease), box-shadow .2s;
+  }
+  .btn:active{ transform:scale(.97); }
+  .btn-prod{ background:var(--yellow); box-shadow:0 6px 18px rgba(244,196,48,.2); }
+  .btn-log{ background:var(--green); color:#052318; box-shadow:0 6px 18px rgba(47,191,135,.2); }
+
+  /* ripple */
+  .ripple{ position:absolute; border-radius:50%; background:rgba(0,0,0,.18); transform:scale(0); animation:rip .55s var(--ease); pointer-events:none; }
+  @keyframes rip{ to{ transform:scale(3); opacity:0; } }
+
+  /* ---------- overlay ---------- */
+  .overlay{
+    position:fixed; inset:0; background:rgba(11,13,16,.88);
+    display:none; align-items:center; justify-content:center; flex-direction:column;
+    z-index:100; backdrop-filter:blur(3px);
+  }
+  .overlay.show{ display:flex; }
+  .spinner{
+    width:44px; height:44px; border-radius:50%;
+    border:3px solid var(--line); border-top-color:var(--yellow);
+    animation:spin .8s linear infinite;
+  }
+  @keyframes spin{ to{ transform:rotate(360deg);} }
+  .overlay p{ margin-top:16px; font-size:.85rem; color:var(--text-mid); }
+
+  /* ---------- toast ---------- */
+  .toast{
+    position:fixed; left:16px; right:16px; bottom:-100px;
+    background:var(--bg-1); border:1px solid var(--line);
+    border-left:4px solid var(--green);
+    border-radius:12px; padding:16px 16px;
+    display:flex; gap:12px; align-items:flex-start;
+    z-index:110; transition:bottom .45s var(--ease);
+    max-width:560px; margin:0 auto;
+    box-shadow:0 10px 30px rgba(0,0,0,.4);
+  }
+  .toast.error{ border-left-color:var(--red); }
+  .toast.show{ bottom:20px; }
+  .toast .ic{ font-size:1.3rem; line-height:1; }
+  .toast .msg{ font-size:.85rem; color:var(--text-hi); line-height:1.4; }
+  .toast .title{ font-family:'Oswald',sans-serif; font-size:.85rem; font-weight:600; text-transform:uppercase; letter-spacing:.03em; margin-bottom:2px; }
+
+  @media (prefers-reduced-motion: reduce){
+    *{ animation-duration:.001ms !important; transition-duration:.001ms !important; }
+  }
+</style>
+</head>
+<body>
+
+  <div class="overlay" id="loadingOverlay">
+    <div class="spinner"></div>
+    <p>Guardando inspección en el sistema y subiendo fotografía…</p>
+  </div>
+
+  <div class="toast" id="toast">
+    <span class="ic" id="toastIcon">✓</span>
+    <div>
+      <div class="title" id="toastTitle">Registrado</div>
+      <div class="msg" id="toastMsg"></div>
+    </div>
+  </div>
+
+  <div class="topbar">
+    <div class="wrap">
+      <div class="hazard-rail"></div>
+      <div class="brand-row">
+        <h1>Inspecciones de Seguridad</h1>
+        <span class="brand-tag">BRC</span>
+      </div>
+      <div class="subtitle">Verificación de dispositivos críticos por área</div>
+
+      <div class="progress-track" id="progressTrack"></div>
+
+      <div class="tabs" id="tabs" data-active="prod">
+        <button type="button" class="tab-btn active" id="prodTabBtn" onclick="switchTab('prod')">Producción</button>
+        <button type="button" class="tab-btn" id="logTabBtn" onclick="switchTab('log')">Logística</button>
+        <button type="button" class="tab-btn" id="equiposTabBtn" onclick="switchTab('equipos')">Equipos</button>
+        <button type="button" class="tab-btn" id="bateriasTabBtn" onclick="switchTab('baterias')">Baterías</button>
+        <div class="tab-slider"></div>
+      </div>
+    </div>
+  </div>
+
+  <div class="wrap">
+
+    <!-- ===================== PRODUCCIÓN ===================== -->
+    <div class="panel show" id="panel-produccion">
+      <div class="card">
+        <form id="formProduccion" onsubmit="enviarDatosProduccion(event)">
+
+          <h3 class="section-title first">Datos generales</h3>
+          <div class="field">
+            <label class="field-label">Nombre del supervisor</label>
+            <input type="text" name="supervisor" required>
+          </div>
+          <div class="field">
+            <label class="field-label">Área</label>
+            <select name="area" required>
+              <option value="" disabled selected>Selecciona el área…</option>
+              <option>Inyección</option>
+              <option>Enmangado</option>
+              <option>Termoformado</option>
+              <option>Impresión</option>
+              <option>Alta Barrera</option>
+              <option>Dip-tube</option>
+              <option>Flexografía</option>
+              <option>Troquelado</option>
+              <option>Formado</option>
+              <option>Mecanizado</option>
+            </select>
+          </div>
+          <div class="field">
+            <label class="field-label">Máquina en la cual se está realizando la inspección</label>
+            <input type="text" name="maquina" required>
+          </div>
+
+          <h3 class="section-title">Evidencia fotográfica</h3>
+          <div class="field">
+            <label class="field-label">Foto de la máquina inspeccionada</label>
+            <input type="file" accept="image/*" capture="environment" id="fotoInputProd" style="display:none" onchange="handlePhotoChange(this,'Prod')">
+            <div class="photo-card" id="photoCardProd" onclick="document.getElementById('fotoInputProd').click()">
+              <div class="photo-placeholder" id="photoPlaceholderProd">
+                <svg viewBox="0 0 24 24" fill="none" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
+                  <path d="M4 8h3l1.4-2h7.2L17 8h3a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V9a1 1 0 0 1 1-1z"/>
+                  <circle cx="12" cy="13" r="3.4"/>
+                </svg>
+                <span>Toca para tomar la foto</span>
+              </div>
+              <img class="photo-thumb" id="photoThumbProd" style="display:none" alt="Evidencia de la máquina">
+              <button type="button" class="photo-remove" id="photoRemoveProd" style="display:none" onclick="event.stopPropagation(); removePhoto('Prod')">✕</button>
+              <span class="photo-tag" id="photoTagProd" style="display:none">Evidencia</span>
+            </div>
+            <input type="hidden" name="foto_evidencia" id="fotoBase64Prod">
+          </div>
+
+          <h3 class="section-title">Matriz de inspección</h3>
+
+          <div class="item" data-item="sensores">
+            <div class="item-head">
+              <div>
+                <div class="name">1. Sensores de Seguridad</div>
+                <div class="desc">Presencia, ópticos y proximidad funcionales.</div>
+              </div>
+              <div class="dot"></div>
+            </div>
+            <select name="sensores" required onchange="handleItemSelect(this,'sensores')">
+              <option value="" disabled selected>Selecciona una opción…</option>
+              <option value="Cumple">Cumple</option>
+              <option value="No Cumple">No Cumple</option>
+              <option value="No Aplica">No Aplica</option>
+            </select>
+            <div class="motivo-box" id="motivo_sensores"><div>
+              <textarea name="motivo_sensores" placeholder="Explique detalladamente la anomalía en los sensores…" rows="2"></textarea>
+            </div></div>
+          </div>
+
+          <div class="item" data-item="puertas">
+            <div class="item-head">
+              <div>
+                <div class="name">2. Puertas y Accesos</div>
+                <div class="desc">Estructuras físicas sin daños mecánicos.</div>
+              </div>
+              <div class="dot"></div>
+            </div>
+            <select name="puertas" required onchange="handleItemSelect(this,'puertas')">
+              <option value="" disabled selected>Selecciona una opción…</option>
+              <option value="Cumple">Cumple</option>
+              <option value="No Cumple">No Cumple</option>
+              <option value="No Aplica">No Aplica</option>
+            </select>
+            <div class="motivo-box" id="motivo_puertas"><div>
+              <textarea name="motivo_puertas" placeholder="Explique detalladamente la anomalía en puertas o accesos…" rows="2"></textarea>
+            </div></div>
+          </div>
+
+          <div class="item" data-item="interlocks">
+            <div class="item-head">
+              <div>
+                <div class="name">3. Interlocks (Microswitches)</div>
+                <div class="desc">Detienen el equipo inmediatamente al abrir.</div>
+              </div>
+              <div class="dot"></div>
+            </div>
+            <select name="interlocks" required onchange="handleItemSelect(this,'interlocks')">
+              <option value="" disabled selected>Selecciona una opción…</option>
+              <option value="Cumple">Cumple</option>
+              <option value="No Cumple">No Cumple</option>
+              <option value="No Aplica">No Aplica</option>
+            </select>
+            <div class="motivo-box" id="motivo_interlocks"><div>
+              <textarea name="motivo_interlocks" placeholder="Explique detalladamente el fallo en el interlock…" rows="2"></textarea>
+            </div></div>
+          </div>
+
+          <div class="item" data-item="barandales">
+            <div class="item-head">
+              <div>
+                <div class="name">4. Escaleras, Bancos y Barandales</div>
+                <div class="desc">Fijación correcta y estructuras firmes.</div>
+              </div>
+              <div class="dot"></div>
+            </div>
+            <select name="barandales" required onchange="handleItemSelect(this,'barandales')">
+              <option value="" disabled selected>Selecciona una opción…</option>
+              <option value="Cumple">Cumple</option>
+              <option value="No Cumple">No Cumple</option>
+              <option value="No Aplica">No Aplica</option>
+            </select>
+            <div class="motivo-box" id="motivo_barandales"><div>
+              <textarea name="motivo_barandales" placeholder="Explique detalladamente el problema con escaleras, bancos o barandales…" rows="2"></textarea>
+            </div></div>
+          </div>
+
+          <div class="item" data-item="guardas">
+            <div class="item-head">
+              <div>
+                <div class="name">5. Guardas Perimetrales</div>
+                <div class="desc">Impedimento físico de acceso a zonas de riesgo.</div>
+              </div>
+              <div class="dot"></div>
+            </div>
+            <select name="guardas" required onchange="handleItemSelect(this,'guardas')">
+              <option value="" disabled selected>Selecciona una opción…</option>
+              <option value="Cumple">Cumple</option>
+              <option value="No Cumple">No Cumple</option>
+              <option value="No Aplica">No Aplica</option>
+            </select>
+            <div class="motivo-box" id="motivo_guardas"><div>
+              <textarea name="motivo_guardas" placeholder="Explique detalladamente la condición de la guarda…" rows="2"></textarea>
+            </div></div>
+          </div>
+
+          <div class="item critical" data-item="paros">
+            <div class="item-head">
+              <div>
+                <div class="name">6. Paros de Emergencia (E-Stops)</div>
+                <div class="desc">Botones tipo hongo accesibles y operativos.</div>
+              </div>
+              <div class="dot"></div>
+            </div>
+            <select name="paros" required onchange="handleItemSelect(this,'paros')">
+              <option value="" disabled selected>Selecciona una opción…</option>
+              <option value="Cumple">Cumple</option>
+              <option value="No Cumple">No Cumple</option>
+              <option value="No Aplica">No Aplica</option>
+            </select>
+            <div class="motivo-box" id="motivo_paros"><div>
+              <textarea name="motivo_paros" placeholder="URGENTE: Explique el fallo en el Paro de Emergencia…" rows="2"></textarea>
+            </div></div>
+          </div>
+
+          <div class="item" data-item="senal_riesgo">
+            <div class="item-head">
+              <div>
+                <div class="name">7. Señalización de Riesgo</div>
+                <div class="desc">Cuenta con señalética visible de zonas y riesgos.</div>
+              </div>
+              <div class="dot"></div>
+            </div>
+            <select name="senal_riesgo" required onchange="handleItemSelect(this,'senal_riesgo')">
+              <option value="" disabled selected>Selecciona una opción…</option>
+              <option value="Cumple">Cumple</option>
+              <option value="No Cumple">No Cumple</option>
+              <option value="No Aplica">No Aplica</option>
+            </select>
+            <div class="motivo-box" id="motivo_senal_riesgo"><div>
+              <textarea name="motivo_senal_riesgo" placeholder="Explique detalladamente la falta o daño en la señalización de riesgo…" rows="2"></textarea>
+            </div></div>
+          </div>
+
+          <div class="item" data-item="infraestructura">
+            <div class="item-head">
+              <div>
+                <div class="name">8. Infraestructura Inadecuada</div>
+                <div class="desc">Falta de tornillería, mangueras rotas u otros daños estructurales.</div>
+              </div>
+              <div class="dot"></div>
+            </div>
+            <select name="infraestructura" required onchange="handleItemSelect(this,'infraestructura')">
+              <option value="" disabled selected>Selecciona una opción…</option>
+              <option value="Cumple">Cumple</option>
+              <option value="No Cumple">No Cumple</option>
+              <option value="No Aplica">No Aplica</option>
+            </select>
+            <div class="motivo-box" id="motivo_infraestructura"><div>
+              <textarea name="motivo_infraestructura" placeholder="Explique detalladamente el daño o carencia de infraestructura…" rows="2"></textarea>
+            </div></div>
+          </div>
+
+          <h3 class="section-title">Oportunidades de mejora</h3>
+          <div class="field">
+            <label class="field-label">Propuestas de mejora / observaciones adicionales</label>
+            <textarea name="mejoras" rows="3" placeholder="Describe brevemente ideas de mejora generales…"></textarea>
+          </div>
+
+          <button type="submit" class="btn btn-prod" onclick="rippleFx(event)">Registrar checklist producción</button>
+        </form>
+      </div>
+    </div>
+
+    <!-- ===================== LOGÍSTICA ===================== -->
+    <div class="panel" id="panel-logistica">
+      <div class="card">
+        <form id="formLogistica" onsubmit="enviarDatosLogistica(event)">
+
+          <h3 class="section-title log first">Datos generales</h3>
+          <div class="field">
+            <label class="field-label">Nombre del supervisor / inspector</label>
+            <input type="text" name="supervisor" required>
+          </div>
+          <div class="field">
+            <label class="field-label">Área a evaluar</label>
+            <select name="area" required>
+              <option value="" disabled selected>Selecciona el área…</option>
+              <option value="AMP">AMP — Almacén de Materia Prima</option>
+              <option value="APT">APT — Almacén de Producto Terminado</option>
+            </select>
+          </div>
+          <div class="field">
+            <label class="field-label">Ubicación específica (pasillo, rack o nivel)</label>
+            <input type="text" name="ubicacion" required>
+          </div>
+
+          <h3 class="section-title log">Evidencia fotográfica</h3>
+          <div class="field">
+            <label class="field-label">Foto del equipo inspeccionado</label>
+            <input type="file" accept="image/*" capture="environment" id="fotoInputLog" style="display:none" onchange="handlePhotoChange(this,'Log')">
+            <div class="photo-card" id="photoCardLog" onclick="document.getElementById('fotoInputLog').click()">
+              <div class="photo-placeholder" id="photoPlaceholderLog">
+                <svg viewBox="0 0 24 24" fill="none" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
+                  <path d="M4 8h3l1.4-2h7.2L17 8h3a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V9a1 1 0 0 1 1-1z"/>
+                  <circle cx="12" cy="13" r="3.4"/>
+                </svg>
+                <span>Toca para tomar la foto</span>
+              </div>
+              <img class="photo-thumb" id="photoThumbLog" style="display:none" alt="Evidencia del equipo">
+              <button type="button" class="photo-remove" id="photoRemoveLog" style="display:none" onclick="event.stopPropagation(); removePhoto('Log')">✕</button>
+              <span class="photo-tag" id="photoTagLog" style="display:none">Evidencia</span>
+            </div>
+            <input type="hidden" name="foto_evidencia" id="fotoBase64Log">
+          </div>
+
+          <h3 class="section-title log">Matriz de inspección</h3>
+
+          <div class="item critical" data-item="racks">
+            <div class="item-head">
+              <div>
+                <div class="name">1. Racks y Estructuras de Almacenaje</div>
+                <div class="desc">Anclaje al piso correcto, sin deformaciones ni golpes visibles.</div>
+              </div>
+              <div class="dot"></div>
+            </div>
+            <select name="racks" required onchange="handleItemSelect(this,'racks')">
+              <option value="" disabled selected>Selecciona una opción…</option>
+              <option value="Cumple">Cumple</option>
+              <option value="No Cumple">No Cumple</option>
+              <option value="No Aplica">No Aplica</option>
+            </select>
+            <div class="motivo-box" id="motivo_racks"><div>
+              <textarea name="motivo_racks" placeholder="URGENTE: Explique el daño o deformación detectada en el rack…" rows="2"></textarea>
+            </div></div>
+          </div>
+
+          <div class="item" data-item="senalizacion">
+            <div class="item-head">
+              <div>
+                <div class="name">2. Señalización de Capacidad de Carga</div>
+                <div class="desc">Cada nivel del rack indica el peso máximo permitido.</div>
+              </div>
+              <div class="dot"></div>
+            </div>
+            <select name="senalizacion" required onchange="handleItemSelect(this,'senalizacion')">
+              <option value="" disabled selected>Selecciona una opción…</option>
+              <option value="Cumple">Cumple</option>
+              <option value="No Cumple">No Cumple</option>
+              <option value="No Aplica">No Aplica</option>
+            </select>
+            <div class="motivo-box" id="motivo_senalizacion"><div>
+              <textarea name="motivo_senalizacion" placeholder="Explique la señalización faltante o ilegible…" rows="2"></textarea>
+            </div></div>
+          </div>
+
+          <div class="item" data-item="pasillos">
+            <div class="item-head">
+              <div>
+                <div class="name">3. Pasillos y Rutas de Evacuación</div>
+                <div class="desc">Libres de obstrucciones, señalizados y con ancho reglamentario.</div>
+              </div>
+              <div class="dot"></div>
+            </div>
+            <select name="pasillos" required onchange="handleItemSelect(this,'pasillos')">
+              <option value="" disabled selected>Selecciona una opción…</option>
+              <option value="Cumple">Cumple</option>
+              <option value="No Cumple">No Cumple</option>
+              <option value="No Aplica">No Aplica</option>
+            </select>
+            <div class="motivo-box" id="motivo_pasillos"><div>
+              <textarea name="motivo_pasillos" placeholder="Explique la obstrucción o problema en el pasillo…" rows="2"></textarea>
+            </div></div>
+          </div>
+
+          <div class="item critical" data-item="extintores">
+            <div class="item-head">
+              <div>
+                <div class="name">4. Extintores y Equipo Contra Incendio</div>
+                <div class="desc">Accesibles, con carga vigente y señalización visible.</div>
+              </div>
+              <div class="dot"></div>
+            </div>
+            <select name="extintores" required onchange="handleItemSelect(this,'extintores')">
+              <option value="" disabled selected>Selecciona una opción…</option>
+              <option value="Cumple">Cumple</option>
+              <option value="No Cumple">No Cumple</option>
+              <option value="No Aplica">No Aplica</option>
+            </select>
+            <div class="motivo-box" id="motivo_extintores"><div>
+              <textarea name="motivo_extintores" placeholder="URGENTE: Explique el fallo en el equipo contra incendio…" rows="2"></textarea>
+            </div></div>
+          </div>
+
+          <div class="item" data-item="protecciones">
+            <div class="item-head">
+              <div>
+                <div class="name">5. Protecciones Anticolisión</div>
+                <div class="desc">Guardas en columnas y esquinas expuestas al tránsito de montacargas.</div>
+              </div>
+              <div class="dot"></div>
+            </div>
+            <select name="protecciones" required onchange="handleItemSelect(this,'protecciones')">
+              <option value="" disabled selected>Selecciona una opción…</option>
+              <option value="Cumple">Cumple</option>
+              <option value="No Cumple">No Cumple</option>
+              <option value="No Aplica">No Aplica</option>
+            </select>
+            <div class="motivo-box" id="motivo_protecciones"><div>
+              <textarea name="motivo_protecciones" placeholder="Explique la protección faltante o dañada…" rows="2"></textarea>
+            </div></div>
+          </div>
+
+          <div class="item" data-item="estiba">
+            <div class="item-head">
+              <div>
+                <div class="name">6. Orden y Estiba</div>
+                <div class="desc">Tarimas sin sobrepeso, sin sobresalir del rack y dentro del límite de altura.</div>
+              </div>
+              <div class="dot"></div>
+            </div>
+            <select name="estiba" required onchange="handleItemSelect(this,'estiba')">
+              <option value="" disabled selected>Selecciona una opción…</option>
+              <option value="Cumple">Cumple</option>
+              <option value="No Cumple">No Cumple</option>
+              <option value="No Aplica">No Aplica</option>
+            </select>
+            <div class="motivo-box" id="motivo_estiba"><div>
+              <textarea name="motivo_estiba" placeholder="Explique el problema de estiba u orden detectado…" rows="2"></textarea>
+            </div></div>
+          </div>
+
+          <h3 class="section-title log">Oportunidades de mejora</h3>
+          <div class="field">
+            <label class="field-label">Detalles, hallazgos o propuestas adicionales</label>
+            <textarea name="mejoras" rows="3" placeholder="Especifica anomalías menores o propuestas de mejora generales…"></textarea>
+          </div>
+
+          <button type="submit" class="btn btn-log" onclick="rippleFx(event)">Registrar checklist logística</button>
+        </form>
+      </div>
+    </div>
+
+    <!-- ===================== EQUIPOS ===================== -->
+    <div class="panel" id="panel-equipos">
+      <div class="card">
+        <form id="formEquipos" onsubmit="enviarDatosEquipos(event)">
+
+          <h3 class="section-title equipos first">Datos generales</h3>
+          <div class="field">
+            <label class="field-label">Nombre del supervisor / inspector</label>
+            <input type="text" name="supervisor" required>
+          </div>
+          <div class="field">
+            <label class="field-label">Tipo de equipo inspeccionado</label>
+            <select name="tipo_equipo" required onchange="handleTipoEquipoChange(this)">
+              <option value="" disabled selected>Selecciona el tipo de equipo…</option>
+              <option>Montacargas</option>
+              <option>Patín Hidráulico</option>
+              <option>Patineta / Diablo</option>
+            </select>
+          </div>
+          <div class="field">
+            <label class="field-label">No. económico / identificación del equipo o zona</label>
+            <input type="text" name="identificacion" required>
+          </div>
+
+          <h3 class="section-title equipos">Evidencia fotográfica</h3>
+          <div class="field">
+            <label class="field-label">Foto del equipo inspeccionado</label>
+            <input type="file" accept="image/*" capture="environment" id="fotoInputEquipos" style="display:none" onchange="handlePhotoChange(this,'Equipos')">
+            <div class="photo-card" id="photoCardEquipos" onclick="document.getElementById('fotoInputEquipos').click()">
+              <div class="photo-placeholder" id="photoPlaceholderEquipos">
+                <svg viewBox="0 0 24 24" fill="none" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
+                  <path d="M4 8h3l1.4-2h7.2L17 8h3a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V9a1 1 0 0 1 1-1z"/>
+                  <circle cx="12" cy="13" r="3.4"/>
+                </svg>
+                <span>Toca para tomar la foto</span>
+              </div>
+              <img class="photo-thumb" id="photoThumbEquipos" style="display:none" alt="Evidencia del equipo">
+              <button type="button" class="photo-remove" id="photoRemoveEquipos" style="display:none" onclick="event.stopPropagation(); removePhoto('Equipos')">✕</button>
+              <span class="photo-tag" id="photoTagEquipos" style="display:none">Evidencia</span>
+            </div>
+            <input type="hidden" name="foto_evidencia" id="fotoBase64Equipos">
+          </div>
+
+          <h3 class="section-title equipos">Matriz de inspección</h3>
+
+          <div class="empty-state" id="equiposEmptyState">Selecciona el tipo de equipo arriba para cargar la matriz de inspección correspondiente.</div>
+
+          <div class="item critical" data-item="montacargas_frenos">
+            <div class="item-head">
+              <div>
+                <div class="name">1. Frenos y Claxon</div>
+                <div class="desc">Frenado efectivo y claxon funcional para maniobras.</div>
+              </div>
+              <div class="dot"></div>
+            </div>
+            <select name="montacargas_frenos" required onchange="handleItemSelect(this,'montacargas_frenos')">
+              <option value="" disabled selected>Selecciona una opción…</option>
+              <option value="Cumple">Cumple</option>
+              <option value="No Cumple">No Cumple</option>
+              <option value="No Aplica">No Aplica</option>
+            </select>
+            <div class="motivo-box" id="motivo_montacargas_frenos"><div>
+              <textarea name="motivo_montacargas_frenos" placeholder="URGENTE: Explique el fallo en frenos o claxon…" rows="2"></textarea>
+            </div></div>
+          </div>
+
+          <div class="item" data-item="montacargas_estructura">
+            <div class="item-head">
+              <div>
+                <div class="name">2. Estructura y Mástil</div>
+                <div class="desc">Sin fisuras, deformaciones ni fugas en cadenas o cilindros.</div>
+              </div>
+              <div class="dot"></div>
+            </div>
+            <select name="montacargas_estructura" required onchange="handleItemSelect(this,'montacargas_estructura')">
+              <option value="" disabled selected>Selecciona una opción…</option>
+              <option value="Cumple">Cumple</option>
+              <option value="No Cumple">No Cumple</option>
+              <option value="No Aplica">No Aplica</option>
+            </select>
+            <div class="motivo-box" id="motivo_montacargas_estructura"><div>
+              <textarea name="motivo_montacargas_estructura" placeholder="Explique la deformación o daño detectado en la estructura o mástil…" rows="2"></textarea>
+            </div></div>
+          </div>
+
+          <div class="item" data-item="montacargas_luces">
+            <div class="item-head">
+              <div>
+                <div class="name">3. Luces y Alarma de Reversa</div>
+                <div class="desc">Luces intermitentes y alarma audible al retroceder.</div>
+              </div>
+              <div class="dot"></div>
+            </div>
+            <select name="montacargas_luces" required onchange="handleItemSelect(this,'montacargas_luces')">
+              <option value="" disabled selected>Selecciona una opción…</option>
+              <option value="Cumple">Cumple</option>
+              <option value="No Cumple">No Cumple</option>
+              <option value="No Aplica">No Aplica</option>
+            </select>
+            <div class="motivo-box" id="motivo_montacargas_luces"><div>
+              <textarea name="motivo_montacargas_luces" placeholder="Explique la falla en luces o alarma de reversa…" rows="2"></textarea>
+            </div></div>
+          </div>
+
+          <div class="item" data-item="montacargas_fugas">
+            <div class="item-head">
+              <div>
+                <div class="name">4. Fugas de Aceite o Hidráulico</div>
+                <div class="desc">Sin derrames visibles en motor, mástil o transmisión.</div>
+              </div>
+              <div class="dot"></div>
+            </div>
+            <select name="montacargas_fugas" required onchange="handleItemSelect(this,'montacargas_fugas')">
+              <option value="" disabled selected>Selecciona una opción…</option>
+              <option value="Cumple">Cumple</option>
+              <option value="No Cumple">No Cumple</option>
+              <option value="No Aplica">No Aplica</option>
+            </select>
+            <div class="motivo-box" id="motivo_montacargas_fugas"><div>
+              <textarea name="motivo_montacargas_fugas" placeholder="Explique el origen y magnitud de la fuga detectada…" rows="2"></textarea>
+            </div></div>
+          </div>
+
+          <div class="item" data-item="patin_ruedas">
+            <div class="item-head">
+              <div>
+                <div class="name">1. Ruedas y Rodamientos</div>
+                <div class="desc">Ruedas sin desgaste excesivo, giro libre y sin obstrucciones.</div>
+              </div>
+              <div class="dot"></div>
+            </div>
+            <select name="patin_ruedas" required onchange="handleItemSelect(this,'patin_ruedas')">
+              <option value="" disabled selected>Selecciona una opción…</option>
+              <option value="Cumple">Cumple</option>
+              <option value="No Cumple">No Cumple</option>
+              <option value="No Aplica">No Aplica</option>
+            </select>
+            <div class="motivo-box" id="motivo_patin_ruedas"><div>
+              <textarea name="motivo_patin_ruedas" placeholder="Explique el desgaste o daño en ruedas o rodamientos…" rows="2"></textarea>
+            </div></div>
+          </div>
+
+          <div class="item" data-item="patin_hidraulico">
+            <div class="item-head">
+              <div>
+                <div class="name">2. Sistema de Bombeo</div>
+                <div class="desc">Bombeo y descenso suave, sin fugas de aceite hidráulico.</div>
+              </div>
+              <div class="dot"></div>
+            </div>
+            <select name="patin_hidraulico" required onchange="handleItemSelect(this,'patin_hidraulico')">
+              <option value="" disabled selected>Selecciona una opción…</option>
+              <option value="Cumple">Cumple</option>
+              <option value="No Cumple">No Cumple</option>
+              <option value="No Aplica">No Aplica</option>
+            </select>
+            <div class="motivo-box" id="motivo_patin_hidraulico"><div>
+              <textarea name="motivo_patin_hidraulico" placeholder="Explique la falla del sistema hidráulico de bombeo o descenso…" rows="2"></textarea>
+            </div></div>
+          </div>
+
+          <div class="item" data-item="patineta_estructura">
+            <div class="item-head">
+              <div>
+                <div class="name">1. Estructura y Ruedas</div>
+                <div class="desc">Estructura firme, ruedas en buen estado y sin oxidación.</div>
+              </div>
+              <div class="dot"></div>
+            </div>
+            <select name="patineta_estructura" required onchange="handleItemSelect(this,'patineta_estructura')">
+              <option value="" disabled selected>Selecciona una opción…</option>
+              <option value="Cumple">Cumple</option>
+              <option value="No Cumple">No Cumple</option>
+              <option value="No Aplica">No Aplica</option>
+            </select>
+            <div class="motivo-box" id="motivo_patineta_estructura"><div>
+              <textarea name="motivo_patineta_estructura" placeholder="Explique el daño estructural u oxidación detectada…" rows="2"></textarea>
+            </div></div>
+          </div>
+
+          <h3 class="section-title equipos">Oportunidades de mejora</h3>
+          <div class="field">
+            <label class="field-label">Detalles, hallazgos o propuestas adicionales</label>
+            <textarea name="mejoras" rows="3" placeholder="Especifica anomalías menores o propuestas de mejora generales…"></textarea>
+          </div>
+
+          <button type="submit" class="btn btn-equipos" onclick="rippleFx(event)">Registrar checklist de equipos</button>
+        </form>
+      </div>
+    </div>
+
+    <!-- ===================== ZONA DE BATERÍAS ===================== -->
+    <div class="panel" id="panel-baterias">
+      <div class="card">
+        <form id="formBaterias" onsubmit="enviarDatosBaterias(event)">
+
+          <h3 class="section-title baterias first">Datos generales</h3>
+          <div class="field">
+            <label class="field-label">Nombre del supervisor / inspector</label>
+            <input type="text" name="supervisor" required>
+          </div>
+          <div class="field">
+            <label class="field-label">Estación / bahía de carga</label>
+            <input type="text" name="estacion" required placeholder="Ej. Bahía 1, zona de carga de montacargas">
+          </div>
+
+          <h3 class="section-title baterias">Evidencia fotográfica</h3>
+          <div class="field">
+            <label class="field-label">Foto de la zona de baterías</label>
+            <input type="file" accept="image/*" capture="environment" id="fotoInputBaterias" style="display:none" onchange="handlePhotoChange(this,'Baterias')">
+            <div class="photo-card" id="photoCardBaterias" onclick="document.getElementById('fotoInputBaterias').click()">
+              <div class="photo-placeholder" id="photoPlaceholderBaterias">
+                <svg viewBox="0 0 24 24" fill="none" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
+                  <path d="M4 8h3l1.4-2h7.2L17 8h3a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V9a1 1 0 0 1 1-1z"/>
+                  <circle cx="12" cy="13" r="3.4"/>
+                </svg>
+                <span>Toca para tomar la foto</span>
+              </div>
+              <img class="photo-thumb" id="photoThumbBaterias" style="display:none" alt="Evidencia de la zona de baterías">
+              <button type="button" class="photo-remove" id="photoRemoveBaterias" style="display:none" onclick="event.stopPropagation(); removePhoto('Baterias')">✕</button>
+              <span class="photo-tag" id="photoTagBaterias" style="display:none">Evidencia</span>
+            </div>
+            <input type="hidden" name="foto_evidencia" id="fotoBase64Baterias">
+          </div>
+
+          <h3 class="section-title baterias">Matriz de inspección</h3>
+
+          <div class="item critical" data-item="bateria_ventilacion">
+            <div class="item-head">
+              <div>
+                <div class="name">1. Ventilación del Área</div>
+                <div class="desc">Extractor funcional y área libre de acumulación de gases (hidrógeno).</div>
+              </div>
+              <div class="dot"></div>
+            </div>
+            <select name="bateria_ventilacion" required onchange="handleItemSelect(this,'bateria_ventilacion')">
+              <option value="" disabled selected>Selecciona una opción…</option>
+              <option value="Cumple">Cumple</option>
+              <option value="No Cumple">No Cumple</option>
+              <option value="No Aplica">No Aplica</option>
+            </select>
+            <div class="motivo-box" id="motivo_bateria_ventilacion"><div>
+              <textarea name="motivo_bateria_ventilacion" placeholder="URGENTE: Explique la falla de ventilación o acumulación de gases…" rows="2"></textarea>
+            </div></div>
+          </div>
+
+          <div class="item critical" data-item="bateria_emergencia">
+            <div class="item-head">
+              <div>
+                <div class="name">2. Regadera y Lavaojos de Emergencia</div>
+                <div class="desc">Accesibles, funcionales y con flujo de agua adecuado.</div>
+              </div>
+              <div class="dot"></div>
+            </div>
+            <select name="bateria_emergencia" required onchange="handleItemSelect(this,'bateria_emergencia')">
+              <option value="" disabled selected>Selecciona una opción…</option>
+              <option value="Cumple">Cumple</option>
+              <option value="No Cumple">No Cumple</option>
+              <option value="No Aplica">No Aplica</option>
+            </select>
+            <div class="motivo-box" id="motivo_bateria_emergencia"><div>
+              <textarea name="motivo_bateria_emergencia" placeholder="URGENTE: Explique la falla en regadera o lavaojos de emergencia…" rows="2"></textarea>
+            </div></div>
+          </div>
+
+          <div class="item critical" data-item="bateria_extintor">
+            <div class="item-head">
+              <div>
+                <div class="name">3. Extintor Adecuado</div>
+                <div class="desc">Extintor tipo apropiado para riesgo eléctrico/químico, con carga vigente y accesible.</div>
+              </div>
+              <div class="dot"></div>
+            </div>
+            <select name="bateria_extintor" required onchange="handleItemSelect(this,'bateria_extintor')">
+              <option value="" disabled selected>Selecciona una opción…</option>
+              <option value="Cumple">Cumple</option>
+              <option value="No Cumple">No Cumple</option>
+              <option value="No Aplica">No Aplica</option>
+            </select>
+            <div class="motivo-box" id="motivo_bateria_extintor"><div>
+              <textarea name="motivo_bateria_extintor" placeholder="URGENTE: Explique el fallo o carencia del extintor…" rows="2"></textarea>
+            </div></div>
+          </div>
+
+          <div class="item" data-item="bateria_senalizacion">
+            <div class="item-head">
+              <div>
+                <div class="name">4. Señalización y EPP</div>
+                <div class="desc">Señalética de riesgo eléctrico/químico y EPP disponible (guantes, careta, delantal).</div>
+              </div>
+              <div class="dot"></div>
+            </div>
+            <select name="bateria_senalizacion" required onchange="handleItemSelect(this,'bateria_senalizacion')">
+              <option value="" disabled selected>Selecciona una opción…</option>
+              <option value="Cumple">Cumple</option>
+              <option value="No Cumple">No Cumple</option>
+              <option value="No Aplica">No Aplica</option>
+            </select>
+            <div class="motivo-box" id="motivo_bateria_senalizacion"><div>
+              <textarea name="motivo_bateria_senalizacion" placeholder="Explique la señalización faltante o EPP no disponible…" rows="2"></textarea>
+            </div></div>
+          </div>
+
+          <div class="item" data-item="bateria_contencion">
+            <div class="item-head">
+              <div>
+                <div class="name">5. Piso y Contención de Derrames</div>
+                <div class="desc">Piso resistente a ácido, sin grietas, y kit anti-derrame disponible.</div>
+              </div>
+              <div class="dot"></div>
+            </div>
+            <select name="bateria_contencion" required onchange="handleItemSelect(this,'bateria_contencion')">
+              <option value="" disabled selected>Selecciona una opción…</option>
+              <option value="Cumple">Cumple</option>
+              <option value="No Cumple">No Cumple</option>
+              <option value="No Aplica">No Aplica</option>
+            </select>
+            <div class="motivo-box" id="motivo_bateria_contencion"><div>
+              <textarea name="motivo_bateria_contencion" placeholder="Explique el daño en el piso o la falta de kit anti-derrame…" rows="2"></textarea>
+            </div></div>
+          </div>
+
+          <div class="item critical" data-item="bateria_cargadores">
+            <div class="item-head">
+              <div>
+                <div class="name">6. Cargadores y Cableado</div>
+                <div class="desc">Cargadores sin daños visibles, cables y conectores en buen estado, sin exposición de cobre.</div>
+              </div>
+              <div class="dot"></div>
+            </div>
+            <select name="bateria_cargadores" required onchange="handleItemSelect(this,'bateria_cargadores')">
+              <option value="" disabled selected>Selecciona una opción…</option>
+              <option value="Cumple">Cumple</option>
+              <option value="No Cumple">No Cumple</option>
+              <option value="No Aplica">No Aplica</option>
+            </select>
+            <div class="motivo-box" id="motivo_bateria_cargadores"><div>
+              <textarea name="motivo_bateria_cargadores" placeholder="URGENTE: Explique el daño detectado en cargadores o cableado…" rows="2"></textarea>
+            </div></div>
+          </div>
+
+          <div class="item" data-item="bateria_equipo_cambio">
+            <div class="item-head">
+              <div>
+                <div class="name">7. Equipo para Cambio de Batería</div>
+                <div class="desc">Grúa, puente elevador o carro cambiador en buen estado y correctamente anclado.</div>
+              </div>
+              <div class="dot"></div>
+            </div>
+            <select name="bateria_equipo_cambio" required onchange="handleItemSelect(this,'bateria_equipo_cambio')">
+              <option value="" disabled selected>Selecciona una opción…</option>
+              <option value="Cumple">Cumple</option>
+              <option value="No Cumple">No Cumple</option>
+              <option value="No Aplica">No Aplica</option>
+            </select>
+            <div class="motivo-box" id="motivo_bateria_equipo_cambio"><div>
+              <textarea name="motivo_bateria_equipo_cambio" placeholder="Explique la falla en el equipo de cambio de batería…" rows="2"></textarea>
+            </div></div>
+          </div>
+
+          <div class="item" data-item="bateria_orden">
+            <div class="item-head">
+              <div>
+                <div class="name">8. Orden y Limpieza del Área</div>
+                <div class="desc">Área libre de obstrucciones, herramientas guardadas, sin residuos ni derrames.</div>
+              </div>
+              <div class="dot"></div>
+            </div>
+            <select name="bateria_orden" required onchange="handleItemSelect(this,'bateria_orden')">
+              <option value="" disabled selected>Selecciona una opción…</option>
+              <option value="Cumple">Cumple</option>
+              <option value="No Cumple">No Cumple</option>
+              <option value="No Aplica">No Aplica</option>
+            </select>
+            <div class="motivo-box" id="motivo_bateria_orden"><div>
+              <textarea name="motivo_bateria_orden" placeholder="Explique el problema de orden o limpieza detectado…" rows="2"></textarea>
+            </div></div>
+          </div>
+
+          <h3 class="section-title baterias">Oportunidades de mejora</h3>
+          <div class="field">
+            <label class="field-label">Detalles, hallazgos o propuestas adicionales</label>
+            <textarea name="mejoras" rows="3" placeholder="Especifica anomalías menores o propuestas de mejora generales…"></textarea>
+          </div>
+
+          <button type="submit" class="btn btn-baterias" onclick="rippleFx(event)">Registrar checklist de baterías</button>
+        </form>
+      </div>
+    </div>
+
+  </div>
+
+<script>
+  // ---------- URL Vinculada de tu Web App ----------
+  const WEB_APP_URL = "https://script.google.com/macros/s/AKfycbwcNb2__ZahlB4W0fcvU6XV4EZclauWxM-kpIbHr3xwE6qpm42d6Zs5wsrT4_x2HAPF/exec";
+
+  // ---------- Tabs ----------
+  function switchTab(which){
+    document.getElementById('tabs').setAttribute('data-active', which);
+    document.getElementById('prodTabBtn').classList.toggle('active', which==='prod');
+    document.getElementById('logTabBtn').classList.toggle('active', which==='log');
+    document.getElementById('equiposTabBtn').classList.toggle('active', which==='equipos');
+    document.getElementById('bateriasTabBtn').classList.toggle('active', which==='baterias');
+    document.getElementById('panel-produccion').classList.toggle('show', which==='prod');
+    document.getElementById('panel-logistica').classList.toggle('show', which==='log');
+    document.getElementById('panel-equipos').classList.toggle('show', which==='equipos');
+    document.getElementById('panel-baterias').classList.toggle('show', which==='baterias');
+    buildProgress(which);
+  }
+
+  // ---------- Progress rail ----------
+  const PROD_ITEMS = ['sensores','puertas','interlocks','barandales','guardas','paros','senal_riesgo','infraestructura'];
+  const LOG_ITEMS = ['racks','senalizacion','pasillos','extintores','protecciones','estiba'];
+  const EQUIPOS_TYPE_ITEMS = {
+    'Montacargas': ['montacargas_frenos','montacargas_estructura','montacargas_luces','montacargas_fugas'],
+    'Patín Hidráulico': ['patin_ruedas','patin_hidraulico'],
+    'Patineta / Diablo': ['patineta_estructura']
+  };
+  let EQUIPOS_ITEMS = [];
+  const BATERIAS_ITEMS = ['bateria_ventilacion','bateria_emergencia','bateria_extintor','bateria_senalizacion','bateria_contencion','bateria_cargadores','bateria_equipo_cambio','bateria_orden'];
+
+  function buildProgress(which){
+    const track = document.getElementById('progressTrack');
+    track.innerHTML = '';
+    let items;
+    if(which === 'prod') items = PROD_ITEMS;
+    else if(which === 'log') items = LOG_ITEMS;
+    else if(which === 'equipos') items = EQUIPOS_ITEMS;
+    else items = BATERIAS_ITEMS;
+    items.forEach(key=>{
+      const seg = document.createElement('div');
+      seg.className = 'progress-seg';
+      seg.dataset.key = key;
+      track.appendChild(seg);
+    });
+  }
+  buildProgress('prod');
+
+  // ---------- Filtro dinámico de matriz de Equipos según tipo seleccionado ----------
+  function handleTipoEquipoChange(selectEl){
+    const tipo = selectEl.value;
+    const items = EQUIPOS_TYPE_ITEMS[tipo] || [];
+    EQUIPOS_ITEMS = items;
+
+    document.querySelectorAll('#panel-equipos .item[data-item]').forEach(itemDiv=>{
+      const key = itemDiv.dataset.item;
+      const show = items.includes(key);
+      const sel = itemDiv.querySelector('select');
+      itemDiv.style.display = show ? '' : 'none';
+      if(show){
+        sel.setAttribute('required','true');
+      } else {
+        sel.value = '';
+        sel.removeAttribute('required');
+        itemDiv.classList.remove('st-ok','st-fail');
+        const box = itemDiv.querySelector('.motivo-box');
+        if(box){
+          box.classList.remove('open');
+          const ta = box.querySelector('textarea');
+          if(ta){ ta.value=''; ta.removeAttribute('required'); }
+        }
+      }
+    });
+
+    const emptyState = document.getElementById('equiposEmptyState');
+    if(emptyState) emptyState.style.display = items.length ? 'none' : '';
+
+    buildProgress('equipos');
+  }
+
+  function updateProgSeg(key, state){
+    const seg = document.querySelector('.progress-seg[data-key="'+key+'"]');
+    if(!seg) return;
+    seg.classList.remove('filled','warn');
+    if(state === 'fail') seg.classList.add('filled','warn');
+    else if(state) seg.classList.add('filled');
+  }
+
+  // ---------- Item selects ----------
+  function handleItemSelect(selectEl, key){
+    const item = selectEl.closest('.item');
+    const box = document.getElementById('motivo_' + key);
+    const textarea = box.querySelector('textarea');
+    item.classList.remove('st-ok','st-fail');
+
+    if(selectEl.value === 'No Cumple'){
+      item.classList.add('st-fail');
+      box.classList.add('open');
+      textarea.setAttribute('required','true');
+      setTimeout(()=>textarea.focus(), 300);
+      updateProgSeg(key, 'fail');
+    } else {
+      box.classList.remove('open');
+      textarea.removeAttribute('required');
+      textarea.value = '';
+      if(selectEl.value === 'Cumple'){ item.classList.add('st-ok'); updateProgSeg(key, true); }
+      else if(selectEl.value === 'No Aplica'){ updateProgSeg(key, true); }
+      else { updateProgSeg(key, false); }
+    }
+  }
+
+  // ---------- Photo evidence ----------
+  function handlePhotoChange(inputEl, suffix){
+    const file = inputEl.files && inputEl.files[0];
+    if(!file) return;
+
+    if(file.size > 8 * 1024 * 1024){
+      showToast('La foto es muy pesada. Intenta con una nueva captura.', true);
+      inputEl.value = '';
+      return;
+    }
+
+    const reader = new FileReader();
+    reader.onload = function(e){
+      const base64 = e.target.result;
+      document.getElementById('fotoBase64' + suffix).value = base64;
+
+      const thumb = document.getElementById('photoThumb' + suffix);
+      thumb.src = base64;
+      thumb.style.display = 'block';
+      document.getElementById('photoPlaceholder' + suffix).style.display = 'none';
+      document.getElementById('photoRemove' + suffix).style.display = 'flex';
+      document.getElementById('photoTag' + suffix).style.display = 'inline-block';
+      document.getElementById('photoCard' + suffix).classList.add('has-photo');
+    };
+    reader.readAsDataURL(file);
+  }
+
+  function removePhoto(suffix){
+    document.getElementById('fotoInput' + suffix).value = '';
+    document.getElementById('fotoBase64' + suffix).value = '';
+    document.getElementById('photoThumb' + suffix).style.display = 'none';
+    document.getElementById('photoThumb' + suffix).src = '';
+    document.getElementById('photoPlaceholder' + suffix).style.display = 'flex';
+    document.getElementById('photoRemove' + suffix).style.display = 'none';
+    document.getElementById('photoTag' + suffix).style.display = 'none';
+    document.getElementById('photoCard' + suffix).classList.remove('has-photo');
+  }
+
+  // ---------- Ripple ----------
+  function rippleFx(e){
+    const btn = e.currentTarget;
+    const circle = document.createElement('span');
+    const rect = btn.getBoundingClientRect();
+    const size = Math.max(rect.width, rect.height);
+    circle.className = 'ripple';
+    circle.style.width = circle.style.height = size + 'px';
+    circle.style.left = (e.clientX - rect.left - size/2) + 'px';
+    circle.style.top = (e.clientY - rect.top - size/2) + 'px';
+    btn.appendChild(circle);
+    setTimeout(()=>circle.remove(), 600);
+  }
+
+  // ---------- Overlay + toast ----------
+  function mostrarCarga(visible){
+    document.getElementById('loadingOverlay').classList.toggle('show', visible);
+  }
+  function showToast(msg, isError){
+    const t = document.getElementById('toast');
+    document.getElementById('toastIcon').textContent = isError ? '⚠' : '✓';
+    document.getElementById('toastTitle').textContent = isError ? 'Error' : 'Registrado';
+    document.getElementById('toastTitle').style.color = isError ? 'var(--red)' : 'var(--text-hi)';
+    t.classList.toggle('error', !!isError);
+    document.getElementById('toastMsg').textContent = msg;
+    t.classList.add('show');
+    clearTimeout(showToast._t);
+    showToast._t = setTimeout(()=>t.classList.remove('show'), 3600);
+  }
+
+  // ---------- API Fetch Submit Handlers ----------
+  function enviarDatosProduccion(e){
+    e.preventDefault();
+    mostrarCarga(true);
+    const form = document.getElementById('formProduccion');
+    const datos = Object.fromEntries(new FormData(form));
+    
+    datos.action = "guardarProduccion"; 
+
+    fetch(WEB_APP_URL, {
+      method: "POST",
+      mode: "no-cors",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(datos)
+    })
+    .then(() => {
+      mostrarCarga(false);
+      showToast("Inspección de producción y foto procesadas en el sistema.", false);
+      form.reset();
+      document.querySelectorAll('#panel-produccion .item').forEach(it=>it.classList.remove('st-ok','st-fail'));
+      document.querySelectorAll('#panel-produccion .motivo-box').forEach(b=>b.classList.remove('open'));
+      PROD_ITEMS.forEach(k=>updateProgSeg(k, false));
+      removePhoto('Prod');
+    })
+    .catch(error => {
+      mostrarCarga(false);
+      showToast("Error de comunicación: " + error.message, true);
+    });
+  }
+
+  function enviarDatosLogistica(e){
+    e.preventDefault();
+    mostrarCarga(true);
+    const form = document.getElementById('formLogistica');
+    const datos = Object.fromEntries(new FormData(form));
+    
+    datos.action = "guardarLogistica"; 
+
+    fetch(WEB_APP_URL, {
+      method: "POST",
+      mode: "no-cors",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(datos)
+    })
+    .then(() => {
+      mostrarCarga(false);
+      showToast("Inspección de logística y foto procesadas en el sistema.", false);
+      form.reset();
+      document.querySelectorAll('#panel-logistica .item').forEach(it=>it.classList.remove('st-ok','st-fail'));
+      document.querySelectorAll('#panel-logistica .motivo-box').forEach(b=>b.classList.remove('open'));
+      LOG_ITEMS.forEach(k=>updateProgSeg(k, false));
+      removePhoto('Log');
+    })
+    .catch(error => {
+      mostrarCarga(false);
+      showToast("Error de comunicación: " + error.message, true);
+    });
+  }
+
+  function enviarDatosEquipos(e){
+    e.preventDefault();
+    mostrarCarga(true);
+    const form = document.getElementById('formEquipos');
+    const datos = Object.fromEntries(new FormData(form));
+
+    datos.action = "guardarEquipos";
+
+    fetch(WEB_APP_URL, {
+      method: "POST",
+      mode: "no-cors",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(datos)
+    })
+    .then(() => {
+      mostrarCarga(false);
+      showToast("Inspección de equipos y foto procesadas en el sistema.", false);
+      form.reset();
+      handleTipoEquipoChange(form.querySelector('[name="tipo_equipo"]'));
+      removePhoto('Equipos');
+    })
+    .catch(error => {
+      mostrarCarga(false);
+      showToast("Error de comunicación: " + error.message, true);
+    });
+  }
+
+  function enviarDatosBaterias(e){
+    e.preventDefault();
+    mostrarCarga(true);
+    const form = document.getElementById('formBaterias');
+    const datos = Object.fromEntries(new FormData(form));
+
+    datos.action = "guardarBaterias";
+
+    fetch(WEB_APP_URL, {
+      method: "POST",
+      mode: "no-cors",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(datos)
+    })
+    .then(() => {
+      mostrarCarga(false);
+      showToast("Checklist de zona de baterías y foto procesados en el sistema.", false);
+      form.reset();
+      document.querySelectorAll('#panel-baterias .item').forEach(it=>it.classList.remove('st-ok','st-fail'));
+      document.querySelectorAll('#panel-baterias .motivo-box').forEach(b=>b.classList.remove('open'));
+      BATERIAS_ITEMS.forEach(k=>updateProgSeg(k, false));
+      removePhoto('Baterias');
+    })
+    .catch(error => {
+      mostrarCarga(false);
+      showToast("Error de comunicación: " + error.message, true);
+    });
+  }
+</script>
+</body>
+</html>
